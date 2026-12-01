@@ -1,0 +1,3 @@
+logging:
+  level:
+    com.p2p.userservice.mapper: DEBUG

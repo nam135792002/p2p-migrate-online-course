@@ -13,3 +13,8 @@ spring:
     schemas: p2p_user
     default-schema: p2p_user
     locations: classpath:db/migration
+
+mybatis:
+  type-aliases-package: com.p2p.userservice.model.dto
+  mapper-locations: classpath*:mapper/mybatis/*Mapper.xml
+  config-location: classpath:mapper/config/mybatis-config.xml
