@@ -53,4 +53,11 @@ public class AddUserRequest {
         message = "Password must contain uppercase, lowercase, digit, special character and no whitespace"
     )
     private String password;
+
+    @NotBlank(message = "Role ID must not be blank")
+    @Pattern(
+        regexp = "^(001|002|003)$",
+        message = "Role ID must be 00A (ADMIN), 00I (INSTRUCTOR) or 00U (USER)"
+    )
+    private String roleId;
 }

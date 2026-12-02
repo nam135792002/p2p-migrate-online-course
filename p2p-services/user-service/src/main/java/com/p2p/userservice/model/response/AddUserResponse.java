@@ -22,7 +22,5 @@ public class AddUserResponse {
 
     private OffsetDateTime createdTime;
 
-    private boolean enabled;
-
     private String roleName;
 }

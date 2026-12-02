@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.p2p.userservice.repository.mapper.UserCustomMapper">
+    <select id="existUserByEmail" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM users
+            WHERE email = #{email}
+        )
+    </select>
+
+    <select id="existUserByPhoneNumber" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM users
+            WHERE phone_number = #{phoneNumber}
+        )
+    </select>
+
+    <select id="existUserByUsername" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM users
+            WHERE username = #{username}
+        )
+    </select>
+
+    <select id="createUser"
+            parameterType="AddUserDto"
+            resultType="AddUserResponseDto"
+            affectData="true"
+            flushCache="true">
+        INSERT INTO users (
+            full_name,
+            username,
+            email,
+            phone_number,
+            enabled,
+            password,
+            photo,
+            role_id
+        )
+        VALUES (
+            #{fullName},
+            #{username},
+            #{email},
+            #{phoneNumber},
+            false,
+            #{password},
+            #{photo},
+            #{roleId}
+        )
+        RETURNING
+            uuid,
+            full_name AS fullName,
+            username,
+            email,
+            phone_number AS phoneNumber,
+            photo,
+            created_at AS createdAt
+    </select>
+</mapper>

@@ -77,11 +77,10 @@ public class OciObjectStorageService {
     // Validate input
     requireText(objectKey, "objectKey");
     if (StringUtils.isNull(inputStream)) {
-      throw new ValidationException(ErrorCode.VALIDATION_FAILED, "inputStream must not be null");
+      throw new ValidationException("inputStream must not be null");
     }
     if (contentLength < 0) {
-      throw new ValidationException(
-          ErrorCode.VALIDATION_FAILED, "contentLength must be greater than or equal to zero");
+      throw new ValidationException("contentLength must be greater than or equal to zero");
     }
     requireText(contentType, "contentType");
 
@@ -202,8 +201,7 @@ public class OciObjectStorageService {
 
   private static String requireText(String value, String fieldName) {
     if (StringUtils.isBlank(value)) {
-      throw new ValidationException(
-          ErrorCode.VALIDATION_FAILED, MessageFormat.format("{0} must not be blank", fieldName));
+      throw new ValidationException(MessageFormat.format("{0} must not be blank", fieldName));
     }
     return value;
   }
