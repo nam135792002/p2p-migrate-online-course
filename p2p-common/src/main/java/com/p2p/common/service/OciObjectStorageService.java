@@ -3,11 +3,10 @@ package com.p2p.common.service;
 import com.oracle.bmc.model.BmcException;
 import com.oracle.bmc.objectstorage.ObjectStorage;
 import com.oracle.bmc.objectstorage.requests.DeleteObjectRequest;
-import com.oracle.bmc.objectstorage.requests.GetObjectRequest;
 import com.oracle.bmc.objectstorage.requests.HeadObjectRequest;
 import com.oracle.bmc.objectstorage.requests.PutObjectRequest;
-import com.oracle.bmc.objectstorage.responses.GetObjectResponse;
 import com.p2p.common.configs.OciStorageProperties;
+import com.p2p.common.dtos.ObjectUploadResponse;
 import com.p2p.common.errors.ErrorCode;
 import com.p2p.common.errors.OciObjectStorageException;
 import com.p2p.common.errors.ValidationException;
@@ -18,15 +17,16 @@ import org.apache.logging.log4j.internal.annotation.SuppressFBWarnings;
 import org.springframework.stereotype.Service;
 
 /**
- * Provides upload, download, deletion, and existence-check operations for OCI Object Storage.
+ * Provides upload, deletion, and existence-check operations for OCI Object Storage.
  *
  * <p>The service uses the injected OCI client and the namespace and bucket from {@link
- * OciStorageProperties}. OCI SDK failures are exposed as {@link OciObjectStorageException}; missing
- * objects are reported according to the operation's contract.
+ * OciStorageProperties}. Upload operations return the object key and an OCI object URL. OCI SDK
+ * failures are exposed as {@link OciObjectStorageException}; missing objects are handled according
+ * to each operation's contract.
  *
  * @author Ringuyen
  * @version 1.0.0
- * @since 2026-11-19
+ * @since 2026-12-07
  */
 @Service
 public class OciObjectStorageService {
@@ -59,33 +59,36 @@ public class OciObjectStorageService {
   }
 
   /**
-   * Uploads the supplied content to the configured bucket.
+   * Uploads content to the configured OCI bucket and returns its object key and URL.
    *
-   * <p>An existing object with the same key is overwritten. Blank object keys or content types,
-   * null input streams, and negative content lengths are rejected before the request is sent.
+   * <p>An existing object with the same key is overwritten. The returned URL is constructed from
+   * the OCI client endpoint, namespace, bucket, and object key; this method does not create an
+   * authenticated or pre-authenticated request.
    *
-   * @param objectKey key of the object to upload
-   * @param inputStream stream containing the object content
-   * @param contentLength number of bytes in the content
-   * @param contentType MIME type of the content
-   * @throws ValidationException if the object key or content type is blank, the input stream is
-   *     {@code null}, or the content length is negative
-   * @throws OciObjectStorageException if the OCI SDK reports a failure while uploading the object
+   * @param objectKey key under which the object is stored
+   * @param inputStream stream containing the object content; its lifecycle is managed by the caller
+   * @param contentLength number of bytes to upload; must be non-negative
+   * @param contentType MIME type of the object; must not be blank
+   * @return the uploaded object's key and constructed OCI URL
+   * @throws ValidationException if the key or content type is blank, the stream is {@code null}, or
+   *     the content length is negative
+   * @throws OciObjectStorageException if the OCI SDK reports a failure during upload
    */
-  public void uploadObject(
+  public ObjectUploadResponse uploadObject(
       String objectKey, InputStream inputStream, long contentLength, String contentType) {
-    // Validate input
+
     requireText(objectKey, "objectKey");
+
     if (StringUtils.isNull(inputStream)) {
-      throw new ValidationException(ErrorCode.VALIDATION_FAILED, "inputStream must not be null");
+      throw new ValidationException("inputStream must not be null");
     }
+
     if (contentLength < 0) {
-      throw new ValidationException(
-          ErrorCode.VALIDATION_FAILED, "contentLength must be greater than or equal to zero");
+      throw new ValidationException("contentLength must be greater than or equal to zero");
     }
+
     requireText(contentType, "contentType");
 
-    // Update media on oci server
     PutObjectRequest request =
         PutObjectRequest.builder()
             .namespaceName(namespace)
@@ -98,44 +101,19 @@ public class OciObjectStorageService {
 
     try {
       objectStorage.putObject(request);
+
+      String url =
+          String.format(
+              "%s/n/%s/b/%s/o/%s",
+              objectStorage.getEndpoint().replaceAll("/+$", ""), namespace, bucket, objectKey);
+
+      return new ObjectUploadResponse(objectKey, url);
+
     } catch (BmcException exception) {
       throw new OciObjectStorageException(
           ErrorCode.SERVICE_UNAVAILABLE,
           "Unable to upload object to OCI Object Storage",
           exception);
-    }
-  }
-
-  /**
-   * Retrieves an object from the configured bucket as a stream.
-   *
-   * <p>The caller is responsible for closing the returned stream.
-   *
-   * @param objectKey key of the object to download
-   * @return a stream containing the object content
-   * @throws ValidationException if the object key is blank
-   * @throws OciObjectStorageException if the object is missing or the OCI SDK reports another
-   *     failure; a missing object uses {@link ErrorCode#RESOURCE_NOT_FOUND}
-   */
-  public InputStream downloadObject(String objectKey) {
-    requireText(objectKey, "objectKey");
-
-    try {
-      GetObjectResponse response =
-          objectStorage.getObject(
-              GetObjectRequest.builder()
-                  .namespaceName(namespace)
-                  .bucketName(bucket)
-                  .objectName(objectKey)
-                  .build());
-      return response.getInputStream();
-    } catch (BmcException exception) {
-      ErrorCode errorCode =
-          exception.getStatusCode() == OCI_NOT_FOUND_STATUS
-              ? ErrorCode.RESOURCE_NOT_FOUND
-              : ErrorCode.SERVICE_UNAVAILABLE;
-      throw new OciObjectStorageException(
-          errorCode, "Unable to download object from OCI Object Storage", exception);
     }
   }
 
@@ -202,8 +180,7 @@ public class OciObjectStorageService {
 
   private static String requireText(String value, String fieldName) {
     if (StringUtils.isBlank(value)) {
-      throw new ValidationException(
-          ErrorCode.VALIDATION_FAILED, MessageFormat.format("{0} must not be blank", fieldName));
+      throw new ValidationException(MessageFormat.format("{0} must not be blank", fieldName));
     }
     return value;
   }
