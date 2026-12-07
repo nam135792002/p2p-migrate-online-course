@@ -15,11 +15,10 @@ import static org.mockito.Mockito.when;
 import com.oracle.bmc.model.BmcException;
 import com.oracle.bmc.objectstorage.ObjectStorage;
 import com.oracle.bmc.objectstorage.requests.DeleteObjectRequest;
-import com.oracle.bmc.objectstorage.requests.GetObjectRequest;
 import com.oracle.bmc.objectstorage.requests.HeadObjectRequest;
 import com.oracle.bmc.objectstorage.requests.PutObjectRequest;
-import com.oracle.bmc.objectstorage.responses.GetObjectResponse;
 import com.p2p.common.configs.OciStorageProperties;
+import com.p2p.common.dtos.ObjectUploadResponse;
 import com.p2p.common.errors.ErrorCode;
 import com.p2p.common.errors.OciObjectStorageException;
 import com.p2p.common.errors.ValidationException;
@@ -30,11 +29,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
 /**
- * Tests validation, request delegation, and OCI error handling for {@link OciObjectStorageService}.
+ * Tests request validation, upload response construction, request delegation, and OCI error
+ * handling for {@link OciObjectStorageService}.
  *
  * @author Ringuyen
  * @version 1.0.0
- * @since 2026-11-27
+ * @since 2026-12-07
  */
 class OciObjectStorageServiceTest {
 
@@ -100,8 +100,10 @@ class OciObjectStorageServiceTest {
   @Test
   void uploadObjectSendsRequestToConfiguredBucket() {
     InputStream content = new ByteArrayInputStream(new byte[] {1, 2});
+    when(objectStorage.getEndpoint()).thenReturn("https://objectstorage.example/");
 
-    service.uploadObject("object-key", content, 2, "application/octet-stream");
+    ObjectUploadResponse response =
+        service.uploadObject("object-key", content, 2, "application/octet-stream");
 
     org.mockito.ArgumentCaptor<PutObjectRequest> requestCaptor =
         org.mockito.ArgumentCaptor.forClass(PutObjectRequest.class);
@@ -113,6 +115,11 @@ class OciObjectStorageServiceTest {
     assertEquals(2L, request.getContentLength());
     assertEquals("application/octet-stream", request.getContentType());
     assertSame(content, request.getPutObjectBody());
+    assertEquals("object-key", response.getObjectKey());
+    assertEquals(
+        "https://objectstorage.example/n/test-namespace/b/test-bucket/o/object-key",
+        response.getUrl());
+    verify(objectStorage).getEndpoint();
   }
 
   @Test
@@ -129,54 +136,6 @@ class OciObjectStorageServiceTest {
                     new ByteArrayInputStream(new byte[] {1}),
                     1,
                     "application/octet-stream"));
-
-    assertEquals(ErrorCode.SERVICE_UNAVAILABLE, exception.getErrorCode());
-    assertSame(cause, exception.getCause());
-  }
-
-  @Test
-  void downloadObjectRejectsBlankObjectKey() {
-    assertThrows(ValidationException.class, () -> service.downloadObject(" "));
-
-    verifyNoInteractions(objectStorage);
-  }
-
-  @Test
-  void downloadObjectReturnsContentFromConfiguredBucket() {
-    InputStream content = new ByteArrayInputStream(new byte[] {1});
-    GetObjectResponse response = mock(GetObjectResponse.class);
-    when(response.getInputStream()).thenReturn(content);
-    when(objectStorage.getObject(any(GetObjectRequest.class))).thenReturn(response);
-
-    assertSame(content, service.downloadObject("object-key"));
-
-    org.mockito.ArgumentCaptor<GetObjectRequest> requestCaptor =
-        org.mockito.ArgumentCaptor.forClass(GetObjectRequest.class);
-    verify(objectStorage).getObject(requestCaptor.capture());
-    assertEquals("test-namespace", requestCaptor.getValue().getNamespaceName());
-    assertEquals("test-bucket", requestCaptor.getValue().getBucketName());
-    assertEquals("object-key", requestCaptor.getValue().getObjectName());
-  }
-
-  @Test
-  void downloadObjectMapsNotFoundToResourceNotFound() {
-    BmcException cause = bmcException(HttpStatus.NOT_FOUND.value());
-    when(objectStorage.getObject(any(GetObjectRequest.class))).thenThrow(cause);
-
-    OciObjectStorageException exception =
-        assertThrows(OciObjectStorageException.class, () -> service.downloadObject("object-key"));
-
-    assertEquals(ErrorCode.RESOURCE_NOT_FOUND, exception.getErrorCode());
-    assertSame(cause, exception.getCause());
-  }
-
-  @Test
-  void downloadObjectMapsOtherOciFailuresToServiceUnavailable() {
-    BmcException cause = bmcException(HttpStatus.BAD_GATEWAY.value());
-    when(objectStorage.getObject(any(GetObjectRequest.class))).thenThrow(cause);
-
-    OciObjectStorageException exception =
-        assertThrows(OciObjectStorageException.class, () -> service.downloadObject("object-key"));
 
     assertEquals(ErrorCode.SERVICE_UNAVAILABLE, exception.getErrorCode());
     assertSame(cause, exception.getCause());
